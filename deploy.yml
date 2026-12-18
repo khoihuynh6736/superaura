@@ -1,0 +1,37 @@
+# Đặt file này tại: .github/workflows/deploy.yml trong repo GitHub của bạn
+# Mỗi lần push lên nhánh main, GitHub sẽ SSH vào thiết bị từ xa và cập nhật code.
+
+name: Deploy to remote device
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:   # cho phép bấm chạy tay trong tab Actions
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Cài SSH key
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -p "${{ secrets.SSH_PORT || 22 }}" -H "${{ secrets.SSH_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Đồng bộ file lên thiết bị từ xa
+        run: |
+          rsync -az --delete \
+            --exclude '.git' --exclude '.github' \
+            -e "ssh -i ~/.ssh/id_ed25519 -p ${{ secrets.SSH_PORT || 22 }}" \
+            ./ "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}:${{ secrets.REMOTE_PATH }}"
+
+      - name: Chạy lệnh sau deploy (tuỳ chọn)
+        run: |
+          ssh -i ~/.ssh/id_ed25519 -p "${{ secrets.SSH_PORT || 22 }}" \
+            "${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST }}" \
+            "cd '${{ secrets.REMOTE_PATH }}' && echo 'Deploy xong' "
+            # Ví dụ: thay bằng 'npm install && pm2 restart app' hoặc 'sudo systemctl restart myapp'
